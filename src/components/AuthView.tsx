@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
 import { useMealDirect, isEmailUnconfirmedError } from '../store';
 import { AppShell, GlassPanel, Currency } from './CommonUI';
-import { LogIn, UserPlus, AlertCircle, MailCheck, KeyRound, ArrowLeft } from 'lucide-react';
-import { readCampusLinkFromUrl, trackFunnel } from '../utils/analytics';
+import { LogIn, UserPlus, AlertCircle, MailCheck, KeyRound, ArrowLeft, Eye, EyeOff } from 'lucide-react';
+import { readCampusLinkFromUrl } from '../utils/analytics';
+import { isRegistrationFormValid, isValidEmail, isValidPassword, REGISTRATION_DECLARATION_TEXT, type RegistrationFormData } from '../utils/registrationValidation';
 
 export const AuthView: React.FC = () => {
   const { signIn, signUp, requestPasswordReset, resendConfirmation } = useMealDirect();
@@ -10,6 +11,8 @@ export const AuthView: React.FC = () => {
   const [isLogin, setIsLogin] = useState(() => !readCampusLinkFromUrl());
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showRegistrationPassword, setShowRegistrationPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   // When set, the account exists but the email hasn't been confirmed yet — show a
@@ -22,6 +25,13 @@ export const AuthView: React.FC = () => {
   // Resend-confirmation state for the "confirm your email" screen.
   const [isResending, setIsResending] = useState(false);
   const [resent, setResent] = useState(false);
+  const [registration, setRegistration] = useState<RegistrationFormData>({
+    firstName: '', lastName: '', email: '', phone: '', gender: '', password: '', confirmPassword: '', confirmedAccuracy: false,
+  });
+  const registrationValid = isRegistrationFormValid(registration);
+  const updateRegistration = <K extends keyof RegistrationFormData>(field: K, value: RegistrationFormData[K]) => {
+    setRegistration(current => ({ ...current, [field]: value }));
+  };
 
   const handleResendConfirmation = async () => {
     if (!pendingEmail) return;
@@ -62,17 +72,26 @@ export const AuthView: React.FC = () => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    if (!isLogin) {
+      if (!registrationValid) return;
+      setIsLoading(true);
+      try {
+        const result = await signUp(registration.email.trim(), registration.password);
+        if (result.needsConfirmation) {
+          setPendingEmail(registration.email.trim());
+        }
+      } catch (err: any) {
+        setError(err.message || 'Could not create your account. Please try again.');
+      } finally {
+        setIsLoading(false);
+      }
+      return;
+    }
     setIsLoading(true);
 
     try {
       if (isLogin) {
         await signIn(email, password);
-      } else {
-        trackFunnel('signup_started');
-        const { needsConfirmation } = await signUp(email, password);
-        if (needsConfirmation) {
-          setPendingEmail(email);
-        }
       }
     } catch (err: any) {
       // A sign-in against an unconfirmed account also lands here — route it to the
@@ -273,8 +292,59 @@ export const AuthView: React.FC = () => {
           )}
 
           <form onSubmit={handleSubmit} className="space-y-4">
+            {!isLogin && <>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                {(['firstName', 'lastName'] as const).map((field) => (
+                  <div key={field}>
+                    <label htmlFor={field} className="block text-xs font-bold text-muted-grey mb-1.5 uppercase tracking-wide">{field === 'firstName' ? 'First Name' : 'Last Name'}</label>
+                    <input id={field} autoComplete={field === 'firstName' ? 'given-name' : 'family-name'} value={registration[field]} onChange={e => updateRegistration(field, e.target.value)} className="w-full px-4 py-3 bg-white border border-emerald-deep/15 rounded-xl font-medium text-sm focus:ring-2 focus:ring-emerald-deep focus:border-transparent outline-none transition-all text-ink-deep" required />
+                  </div>
+                ))}
+              </div>
+              <div>
+                <label htmlFor="signup-email" className="block text-xs font-bold text-muted-grey mb-1.5 uppercase tracking-wide">Email Address</label>
+                <input id="signup-email" type="email" autoComplete="email" value={registration.email} onChange={e => updateRegistration('email', e.target.value)} className="w-full px-4 py-3 bg-white border border-emerald-deep/15 rounded-xl font-medium text-sm focus:ring-2 focus:ring-emerald-deep focus:border-transparent outline-none transition-all text-ink-deep" placeholder="you@example.com" required aria-describedby="signup-email-help" />
+                {registration.email && !isValidEmail(registration.email) && <p id="signup-email-help" className="mt-1.5 text-xs text-danger">Enter a valid email address.</p>}
+              </div>
+              <div>
+                <label htmlFor="signup-phone" className="block text-xs font-bold text-muted-grey mb-1.5 uppercase tracking-wide">Phone Number</label>
+                <input id="signup-phone" type="tel" autoComplete="tel" value={registration.phone} onChange={e => updateRegistration('phone', e.target.value)} className="w-full px-4 py-3 bg-white border border-emerald-deep/15 rounded-xl font-medium text-sm focus:ring-2 focus:ring-emerald-deep focus:border-transparent outline-none transition-all text-ink-deep" required />
+                {registration.phone && registration.phone.replace(/\D/g, '').length < 7 && <p className="mt-1.5 text-xs text-danger">Enter a valid phone number.</p>}
+              </div>
+              <fieldset>
+                <legend className="block text-xs font-bold text-muted-grey mb-1.5 uppercase tracking-wide">Gender</legend>
+                <div className="flex gap-5">
+                  {(['Male', 'Female'] as const).map(gender => <label key={gender} className="inline-flex min-h-11 items-center gap-2 text-sm text-ink-deep cursor-pointer"><input type="radio" name="gender" value={gender} checked={registration.gender === gender} onChange={() => updateRegistration('gender', gender)} required className="w-5 h-5 accent-emerald-deep" />{gender}</label>)}
+                </div>
+              </fieldset>
+              <div>
+                <label htmlFor="signup-password" className="block text-xs font-bold text-muted-grey mb-1.5 uppercase tracking-wide">Password</label>
+                <div className="relative">
+                  <input id="signup-password" type={showRegistrationPassword ? 'text' : 'password'} autoComplete="new-password" value={registration.password} onChange={e => updateRegistration('password', e.target.value)} className="w-full px-4 py-3 pr-12 bg-white border border-emerald-deep/15 rounded-xl font-medium text-sm focus:ring-2 focus:ring-emerald-deep focus:border-transparent outline-none transition-all text-ink-deep" placeholder="At least 8 characters" required minLength={8} />
+                  <button type="button" onClick={() => setShowRegistrationPassword(value => !value)} aria-label={showRegistrationPassword ? 'Hide password' : 'Show password'} aria-pressed={showRegistrationPassword} className="absolute inset-y-0 right-0 flex items-center px-4 text-muted-grey hover:text-emerald-deep">
+                    {showRegistrationPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
+                  </button>
+                </div>
+                {registration.password && !isValidPassword(registration.password) && <p className="mt-1.5 text-xs text-danger">Password must be at least 8 characters.</p>}
+              </div>
+              <div>
+                <label htmlFor="signup-confirm-password" className="block text-xs font-bold text-muted-grey mb-1.5 uppercase tracking-wide">Confirm Password</label>
+                <div className="relative">
+                  <input id="signup-confirm-password" type={showConfirmPassword ? 'text' : 'password'} autoComplete="new-password" value={registration.confirmPassword} onChange={e => updateRegistration('confirmPassword', e.target.value)} className="w-full px-4 py-3 pr-12 bg-white border border-emerald-deep/15 rounded-xl font-medium text-sm focus:ring-2 focus:ring-emerald-deep focus:border-transparent outline-none transition-all text-ink-deep" required />
+                  <button type="button" onClick={() => setShowConfirmPassword(value => !value)} aria-label={showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'} aria-pressed={showConfirmPassword} className="absolute inset-y-0 right-0 flex items-center px-4 text-muted-grey hover:text-emerald-deep">
+                    {showConfirmPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
+                  </button>
+                </div>
+                {registration.confirmPassword && registration.confirmPassword !== registration.password && <p className="mt-1.5 text-xs text-danger">Passwords do not match.</p>}
+              </div>
+              <label className="flex min-h-12 items-start gap-3 rounded-xl border border-emerald-deep/15 bg-emerald-deep/5 p-3 text-sm leading-relaxed text-ink-deep cursor-pointer">
+                <input type="checkbox" checked={registration.confirmedAccuracy} onChange={e => updateRegistration('confirmedAccuracy', e.target.checked)} className="mt-0.5 h-5 w-5 shrink-0 accent-emerald-deep" />
+                <span>{REGISTRATION_DECLARATION_TEXT}</span>
+              </label>
+            </>}
             <div>
-              <label className="block text-xs font-bold text-muted-grey mb-1.5 uppercase tracking-wide">Email Address</label>
+              {isLogin && <label className="block text-xs font-bold text-muted-grey mb-1.5 uppercase tracking-wide">Email Address</label>}
+              {isLogin &&
               <input
                 type="email"
                 value={email}
@@ -282,10 +352,10 @@ export const AuthView: React.FC = () => {
                 className="w-full px-4 py-3 bg-white border border-emerald-deep/15 rounded-xl font-medium text-sm focus:ring-2 focus:ring-emerald-deep focus:border-transparent outline-none transition-all text-ink-deep"
                 placeholder="you@example.com"
                 required
-              />
+              />}
             </div>
 
-            <div>
+            {isLogin && <div>
               <div className="flex items-center justify-between mb-1.5">
                 <label className="block text-xs font-bold text-muted-grey uppercase tracking-wide">Password</label>
                 {isLogin && (
@@ -309,12 +379,12 @@ export const AuthView: React.FC = () => {
                 placeholder="••••••••"
                 required
               />
-            </div>
+            </div>}
 
             <button
               type="submit"
-              disabled={isLoading}
-              className="w-full flex items-center justify-center gap-2 bg-emerald-deep hover:bg-emerald-strong text-white font-bold py-3.5 px-4 rounded-xl shadow-lg shadow-emerald-deep/25 transition-all active:scale-[0.98] mt-2 disabled:opacity-70"
+              disabled={isLoading || (!isLogin && !registrationValid)}
+              className={`w-full flex items-center justify-center gap-2 font-bold py-3.5 px-4 rounded-xl transition-all mt-2 ${isLogin || registrationValid ? 'bg-emerald-deep hover:bg-emerald-strong text-white shadow-lg shadow-emerald-deep/25 active:scale-[0.98] cursor-pointer' : 'bg-emerald-deep/30 text-white/80 shadow-none cursor-not-allowed'}`}
             >
               {isLoading ? (
                 <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
@@ -326,7 +396,7 @@ export const AuthView: React.FC = () => {
               ) : (
                 <>
                   <UserPlus className="w-5 h-5" />
-                  Sign Up
+                  Create Account
                 </>
               )}
             </button>
@@ -341,6 +411,7 @@ export const AuthView: React.FC = () => {
               onClick={() => {
                 setIsLogin(!isLogin);
                 setError(null);
+                setRegistration({ firstName: '', lastName: '', email: '', phone: '', gender: '', password: '', confirmPassword: '', confirmedAccuracy: false });
               }}
               className="ml-1.5 font-bold text-emerald-deep hover:underline focus-visible:outline-none cursor-pointer"
             >

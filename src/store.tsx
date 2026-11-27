@@ -1280,9 +1280,15 @@ export const MealDirectProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
   const signUp = async (email: string, password: string): Promise<{ needsConfirmation: boolean }> => {
     try {
-      await authRequest('/customer/signup', 'POST', { email, password });
+      const signupResponse = await authRequest('/customer/signup', 'POST', { email, password });
       // The account exists now, whatever happens with the follow-up sign-in.
       trackFunnel('signup_completed');
+      // Some auth providers create the account successfully but require email
+      // verification before login; their signup response may state this without
+      // returning the same error text that login uses.
+      if (/verif|confirm/i.test(signupResponse?.message || '')) {
+        return { needsConfirmation: true };
+      }
     } catch (err: any) {
       console.error(err);
       // Some backends respond to signup itself with an "email confirmation sent"
@@ -1301,7 +1307,11 @@ export const MealDirectProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       addNotification('Registration Successful 🎉', 'Welcome to Meal Direct! Please complete your delivery profile.', 'general');
       return { needsConfirmation: false };
     } catch (loginErr: any) {
-      if (isEmailUnconfirmedError(loginErr?.message)) {
+      // Signup itself has already accepted the credentials and created the
+      // account. A 401 on the immediate login is therefore commonly the
+      // provider's email-verification gate, and should lead to the confirmation
+      // instructions instead of the misleading "Invalid email or password".
+      if (isEmailUnconfirmedError(loginErr?.message) || loginErr?.status === 401) {
         return { needsConfirmation: true };
       }
       throw loginErr;

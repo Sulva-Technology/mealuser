@@ -23,7 +23,9 @@ const INDULGENT_HINTS = ['fried', 'swallow', 'pastry', 'soda', 'burger', 'pizza'
 function startOfWeek(dateStr: string): number {
   const d = new Date(dateStr);
   if (Number.isNaN(d.getTime())) return NaN;
-  const day = (d.getDay() + 6) % 7; // Mon=0 ... Sun=6
+  const isDateOnly = /^\d{4}-\d{2}-\d{2}$/.test(dateStr.trim());
+  const date = isDateOnly ? new Date(d.getTime() + d.getTimezoneOffset() * 60000) : d;
+  const day = (date.getDay() + 6) % 7; // Mon=0 ... Sun=6
   const monday = new Date(d.getFullYear(), d.getMonth(), d.getDate() - day, 0, 0, 0, 0);
   return monday.getTime();
 }
