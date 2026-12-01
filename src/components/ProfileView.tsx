@@ -27,7 +27,7 @@ import {
 } from "lucide-react";
 import type React from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useMealDirect, validateAvatarFile } from "../store";
+import { apiRequest, useMealDirect, validateAvatarFile } from "../store";
 import {
 	COUNTRIES,
 	parseStoredPhone,
@@ -147,6 +147,35 @@ export const ProfileView: React.FC = () => {
 	// injected at build time, subscription can never succeed — surface that
 	// explicitly instead of letting the toggle silently no-op.
 	const pushConfigured = Boolean(import.meta.env.VITE_VAPID_PUBLIC_KEY);
+	const [promotionalPushEnabled, setPromotionalPushEnabled] = useState<boolean>();
+	const [promotionError, setPromotionError] = useState('');
+	const [savingPromotionPreference, setSavingPromotionPreference] = useState(false);
+
+	useEffect(() => {
+		let active = true;
+		void apiRequest('/notifications/preferences').then(
+			(preferences) => {
+				if (active) setPromotionalPushEnabled(preferences.promotionalPushEnabled === true);
+			},
+			() => {
+				if (active) setPromotionError('Could not load your offers preference. Reopen this page to retry.');
+			},
+		);
+		return () => { active = false; };
+	}, []);
+
+	const updatePromotionalPush = async (enabled: boolean) => {
+		setPromotionError('');
+		setSavingPromotionPreference(true);
+		try {
+			const preferences = await apiRequest('/notifications/preferences', 'PUT', { promotionalPushEnabled: enabled });
+			setPromotionalPushEnabled(preferences.promotionalPushEnabled === true);
+		} catch {
+			setPromotionError('Could not save your offers preference. Please try again.');
+		} finally {
+			setSavingPromotionPreference(false);
+		}
+	};
 
 	useEffect(() => {
 		let cancelled = false;
@@ -1243,6 +1272,22 @@ export const ProfileView: React.FC = () => {
 							</button>
 						)}
 					</div>
+				</div>
+				<div className="mt-4 border-t border-neutral-100 pt-4">
+					<label className="flex items-center justify-between gap-4">
+						<span>
+							<span className="block text-sm font-bold text-emerald-strong">Offers and announcements</span>
+							<span className="block text-[11px] text-muted-grey">Receive promotional alerts on your devices with push enabled.</span>
+						</span>
+						<input
+							type="checkbox"
+							className="size-4 shrink-0 accent-emerald-deep"
+							checked={promotionalPushEnabled === true}
+							disabled={promotionalPushEnabled === undefined || savingPromotionPreference}
+							onChange={(event) => void updatePromotionalPush(event.target.checked)}
+						/>
+					</label>
+					{promotionError && <p role="alert" className="mt-2 text-xs text-danger">{promotionError}</p>}
 				</div>
 			</GlassPanel>
 
