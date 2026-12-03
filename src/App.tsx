@@ -6,6 +6,7 @@
 import { AnimatePresence, motion } from "motion/react";
 import React, { Suspense } from "react";
 import { AuthView } from "./components/AuthView";
+import { ChatPanel } from "./components/ChatPanel";
 import { CheckoutView } from "./components/CheckoutView";
 import { HomeView } from "./components/HomeView";
 import { OrderDetailView } from "./components/OrderDetailView";
@@ -115,6 +116,25 @@ const RouteDispatcher: React.FC = () => {
 	);
 };
 
+// A chat push opens /?chat=<batchId>. Show that batch's chat once the customer is signed in.
+const DeepLinkChat: React.FC = () => {
+	const { user } = useMealDirect();
+	const [batchId, setBatchId] = React.useState<string | null>(() =>
+		new URLSearchParams(window.location.search).get("chat"),
+	);
+
+	if (!user || !batchId) return null;
+
+	const close = () => {
+		const url = new URL(window.location.href);
+		url.searchParams.delete("chat");
+		window.history.replaceState(null, "", url.pathname + url.search + url.hash);
+		setBatchId(null);
+	};
+
+	return <ChatPanel batchId={batchId} onClose={close} />;
+};
+
 export default function App() {
 	React.useEffect(() => {
 		const handleTouch = (e: TouchEvent | MouseEvent) => {
@@ -142,6 +162,7 @@ export default function App() {
 	return (
 		<MealDirectProvider>
 			<RouteDispatcher />
+			<DeepLinkChat />
 			<PushToaster />
 		</MealDirectProvider>
 	);

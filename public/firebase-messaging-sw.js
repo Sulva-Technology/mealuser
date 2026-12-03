@@ -33,17 +33,24 @@ messaging.onBackgroundMessage((payload) => {
   });
 });
 
-// Focus an existing tab (or open one) when a notification is clicked.
+// Focus an existing tab (or open one) on the notification's link, e.g. /?chat=<batchId>.
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   const target =
     (event.notification.data && (event.notification.data.url || event.notification.data.FCM_MSG?.data?.url)) || '/';
   event.waitUntil(
-    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(async (clients) => {
+      const targetUrl = new URL(target, self.location.origin);
       for (const client of clients) {
-        if ('focus' in client) return client.focus();
+        if ('focus' in client) {
+          await client.focus();
+          if ('navigate' in client && targetUrl.origin === self.location.origin) {
+            return client.navigate(targetUrl.href);
+          }
+          return;
+        }
       }
-      if (self.clients.openWindow) return self.clients.openWindow(target);
+      if (self.clients.openWindow) return self.clients.openWindow(targetUrl.href);
     })
   );
 });

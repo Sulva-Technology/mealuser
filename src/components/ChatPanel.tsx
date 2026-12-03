@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { MessageSquare, Send, X, Loader2 } from 'lucide-react';
+import { MapPin, MessageSquare, Send, X, Loader2 } from 'lucide-react';
 import { apiRequest } from '../store';
-import type { ChatMessage } from '../types';
+import type { ChatMessage, ChatStatus } from '../types';
 
 interface ChatPanelProps {
   batchId: string;
@@ -15,6 +15,20 @@ async function loadMessages(batchId: string): Promise<ChatMessage[]> {
   return [...list].reverse();
 }
 
+function mapsUrl(latitude: number, longitude: number): string {
+  return `https://www.google.com/maps?q=${latitude},${longitude}`;
+}
+
+// "Closes in 23h 10m" for the chat banner; empty once it has passed.
+function closesIn(expiresAt: string | null): string {
+  if (!expiresAt) return '';
+  const ms = new Date(expiresAt).getTime() - Date.now();
+  if (!Number.isFinite(ms) || ms <= 0) return '';
+  const minutes = Math.floor(ms / 60_000);
+  const hours = Math.floor(minutes / 60);
+  return hours > 0 ? `${hours}h ${minutes % 60}m` : `${minutes}m`;
+}
+
 function formatTime(iso: string): string {
   try {
     return new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
@@ -26,7 +40,8 @@ function formatTime(iso: string): string {
 export const ChatPanel: React.FC<ChatPanelProps> = ({ batchId, onClose }) => {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [status, setStatus] = useState<ChatStatus | null>(null);
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
@@ -36,11 +51,18 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({ batchId, onClose }) => {
     async (showSpinner: boolean) => {
       if (showSpinner) setLoading(true);
       try {
-        const list = await loadMessages(batchId);
-        setMessages(list);
-        setError(false);
-      } catch {
-        if (showSpinner) setError(true);
+        // The chat opens when the rider accepts the batch and closes after 24 hours; ask the
+        // server so we can explain that instead of showing a generic failure.
+        const chatStatus = (await apiRequest(`/batches/${batchId}/chat`)) as ChatStatus;
+        setStatus(chatStatus);
+        if (chatStatus.open) {
+          setMessages(await loadMessages(batchId));
+        } else {
+          setMessages([]);
+        }
+        setError(null);
+      } catch (e) {
+        if (showSpinner) setError(e instanceof Error ? e.message : 'Could not load the chat.');
       } finally {
         if (showSpinner) setLoading(false);
       }
@@ -102,6 +124,12 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({ batchId, onClose }) => {
           </button>
         </div>
 
+        {status?.open && closesIn(status.expiresAt) && (
+          <p className="px-5 py-1.5 text-[10px] text-muted-grey bg-emerald-deep/[0.04] shrink-0">
+            This chat closes in {closesIn(status.expiresAt)} and is then deleted.
+          </p>
+        )}
+
         <div ref={scrollRef} className="flex-1 overflow-y-auto px-4 py-4 space-y-3 bg-emerald-deep/[0.02]">
           {loading && (
             <div className="h-full flex items-center justify-center text-muted-grey">
@@ -110,13 +138,23 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({ batchId, onClose }) => {
           )}
           {error && !loading && (
             <div className="h-full flex flex-col items-center justify-center gap-3 text-center">
-              <p className="text-xs text-muted-grey">Could not load the chat.</p>
+              <p className="text-xs text-muted-grey">{error}</p>
               <button onClick={() => void refresh(true)} className="px-4 py-2 rounded-xl bg-emerald-strong text-white text-xs font-bold">
                 Retry
               </button>
             </div>
           )}
-          {!loading && !error && messages.length === 0 && (
+          {!loading && !error && status !== null && !status.open && (
+            <div className="h-full flex flex-col items-center justify-center text-center text-muted-grey px-6">
+              <MessageSquare className="w-10 h-10 mb-3 opacity-40" />
+              <p className="text-xs">
+                {status.expiresAt === null
+                  ? 'This chat opens as soon as your rider accepts your delivery. We will notify you.'
+                  : 'This chat has closed. Delivery chats are deleted 24 hours after the rider accepts.'}
+              </p>
+            </div>
+          )}
+          {!loading && !error && status?.open && messages.length === 0 && (
             <div className="h-full flex flex-col items-center justify-center text-center text-muted-grey px-6">
               <MessageSquare className="w-10 h-10 mb-3 opacity-40" />
               <p className="text-xs">No messages yet. Your rider will post updates here.</p>
@@ -137,13 +175,26 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({ batchId, onClose }) => {
                     {m.senderRole === 'rider' ? ' · Rider' : ''}
                   </p>
                 )}
-                <p className="text-sm whitespace-pre-wrap break-words">{m.body}</p>
+                {m.kind === 'location' && m.latitude !== null && m.longitude !== null ? (
+                  <a
+                    href={mapsUrl(m.latitude, m.longitude)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className={`flex items-center gap-2 text-sm font-semibold underline ${m.mine ? 'text-white' : 'text-emerald-strong'}`}
+                  >
+                    <MapPin className="w-4 h-4 shrink-0" />
+                    {m.mine ? 'Location shared' : 'Rider location'} · open in Maps
+                  </a>
+                ) : (
+                  <p className="text-sm whitespace-pre-wrap break-words">{m.body}</p>
+                )}
                 <p className={`text-[9px] mt-1 text-right ${m.mine ? 'text-white/70' : 'text-muted-grey'}`}>{formatTime(m.createdAt)}</p>
               </div>
             </div>
           ))}
         </div>
 
+        {status?.canPost && (
         <div className="border-t border-emerald-deep/10 px-3 py-3 shrink-0">
           {sendError && <p className="text-[10px] text-red-600 mb-2 px-1">{sendError}</p>}
           <div className="flex items-end gap-2">
@@ -170,6 +221,7 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({ batchId, onClose }) => {
             </button>
           </div>
         </div>
+        )}
       </div>
     </div>
   );

@@ -194,8 +194,19 @@ export interface ChatMessage {
   senderLabel: string;
   senderRole: ChatSenderRole;
   body: string;
+  // text = ordinary message; location = a map pin the rider shared.
+  kind: 'text' | 'location';
+  latitude: number | null;
+  longitude: number | null;
   createdAt: string;
   mine: boolean;
+}
+
+export interface ChatStatus {
+  // True from the moment the rider accepts the batch until the chat expires.
+  open: boolean;
+  expiresAt: string | null;
+  canPost: boolean;
 }
 
 export interface Notification {
