@@ -52,6 +52,9 @@ export interface Vendor {
   // The vendor offers self-pickup; pickupInstructions says where to collect.
   pickupEnabled?: boolean;
   pickupInstructions?: string | null;
+  // Daily pickup window, 24h "HH:MM" (Africa/Lagos); null = no stated hours.
+  pickupOpensAt?: string | null;
+  pickupClosesAt?: string | null;
 }
 
 export type FulfillmentType = 'delivery' | 'pickup';
@@ -193,6 +196,8 @@ export interface Order {
   fulfillmentType?: FulfillmentType;
   // Where to collect a pickup order (the vendor's instructions).
   pickupInstructions?: string | null;
+  pickupOpensAt?: string | null;
+  pickupClosesAt?: string | null;
   // Delivery batch this order belongs to, when batched. Powers the batch chat.
   batchId?: string | null;
 }

@@ -31,6 +31,7 @@ import {
   KeyRound
 } from 'lucide-react';
 import { Escalation, OrderStatus } from '../types';
+import { formatPickupHours } from '../utils/pickupHours';
 
 interface OrderDetailProps {
   orderId: string;
@@ -490,6 +491,9 @@ export const OrderDetailView: React.FC<OrderDetailProps> = ({ orderId }) => {
             </div>
             {isPickupOrder && order.pickupInstructions && (
               <p className="mt-3 text-[11px] text-white/80 leading-relaxed max-w-xs mx-auto">Collect from: {order.pickupInstructions}</p>
+            )}
+            {isPickupOrder && formatPickupHours(order) && (
+              <p className="mt-1 text-[11px] text-white/80 leading-relaxed max-w-xs mx-auto">Pickup hours: {formatPickupHours(order)}</p>
             )}
           </div>
         </section>

@@ -5,6 +5,7 @@ import { resolveImage, handleImageError } from '../utils/images';
 import { buildSupportMailto, LEGAL_LINKS } from '../utils/support';
 import { isSlotAvailable, formatNGN } from '../utils/helpers';
 import { launchPaystackCheckout } from '../utils/paystackPopup';
+import { formatPickupHours, isPickupClosedForDate } from '../utils/pickupHours';
 import {
   Trash2,
   Calendar,
@@ -137,6 +138,8 @@ export const CartView: React.FC = () => {
   // or the cart moved to another vendor) quietly falls back to delivery.
   const vendorOffersPickup = activeVendor?.pickupEnabled === true;
   const isPickup = cart.fulfillmentType === 'pickup' && vendorOffersPickup;
+  const pickupHours = isPickup ? formatPickupHours(activeVendor) : null;
+  const pickupClosedToday = isPickup && isPickupClosedForDate(activeVendor, cart.deliveryDate);
   const roomNumberRequired = !isPickup && activeLocation?.type === 'Hostel';
   const roomNumberMissing = roomNumberRequired && roomNumber.trim().length === 0;
 
@@ -214,6 +217,10 @@ export const CartView: React.FC = () => {
     }
     if (!isPickup && !cart.deliveryLocationId) {
       setQuoteError('Please select a delivery location before proceeding.');
+      return;
+    }
+    if (pickupClosedToday) {
+      setQuoteError('Pickup for today has closed. Pick another day or choose delivery.');
       return;
     }
     if (!quote.isValid) {
@@ -465,6 +472,12 @@ export const CartView: React.FC = () => {
                 <p className="font-bold text-emerald-strong">You collect it from {activeVendor?.name ?? 'the vendor'}. No delivery fee.</p>
                 {activeVendor?.pickupInstructions && (
                   <p className="mt-1 text-muted-grey leading-relaxed">{activeVendor.pickupInstructions}</p>
+                )}
+                {pickupHours && (
+                  <p className="mt-1 text-muted-grey leading-relaxed">Pickup hours: <span className="font-semibold text-emerald-strong">{pickupHours}</span></p>
+                )}
+                {pickupClosedToday && (
+                  <p className="mt-1 font-semibold text-red-600" role="alert">Pickup for today has closed. Pick another day or choose delivery.</p>
                 )}
                 <p className="mt-1 text-muted-grey leading-relaxed">After you pay you get a 4-digit code. Show it to the vendor to collect your order.</p>
               </div>

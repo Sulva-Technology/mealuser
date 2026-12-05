@@ -742,7 +742,9 @@ export function normalizeOrder(s: any, existing?: Order): Order {
     roomNumber: s.roomNumber ?? existing?.roomNumber ?? null,
     batchId: s.batchId ?? existing?.batchId ?? null,
     fulfillmentType: s.fulfillmentType === 'pickup' ? 'pickup' : (s.fulfillmentType === 'delivery' ? 'delivery' : (existing?.fulfillmentType ?? 'delivery')),
-    pickupInstructions: s.pickupInstructions ?? existing?.pickupInstructions ?? null
+    pickupInstructions: s.pickupInstructions ?? existing?.pickupInstructions ?? null,
+    pickupOpensAt: s.pickupOpensAt ?? existing?.pickupOpensAt ?? null,
+    pickupClosesAt: s.pickupClosesAt ?? existing?.pickupClosesAt ?? null
   };
 }
 
@@ -803,7 +805,9 @@ export function mapVendor(raw: any): Vendor {
       ? raw.soupOptions.map((s: any) => ({ id: s.id, name: s.name }))
       : [],
     pickupEnabled: raw.pickupEnabled === true,
-    pickupInstructions: raw.pickupInstructions ?? null
+    pickupInstructions: raw.pickupInstructions ?? null,
+    pickupOpensAt: raw.pickupOpensAt ?? null,
+    pickupClosesAt: raw.pickupClosesAt ?? null
   };
 }
 
