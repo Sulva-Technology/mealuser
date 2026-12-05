@@ -49,7 +49,12 @@ export interface Vendor {
   preparationTimeMins: number;
   // The vendor's active soups; rendered as the picker for any item with requiresSoup.
   soupOptions?: SoupOption[];
+  // The vendor offers self-pickup; pickupInstructions says where to collect.
+  pickupEnabled?: boolean;
+  pickupInstructions?: string | null;
 }
+
+export type FulfillmentType = 'delivery' | 'pickup';
 
 export interface CartItem {
   menuItemId: string;
@@ -73,6 +78,8 @@ export interface Cart {
   deliverySlotId: string;
   deliveryDate: string; // YYYY-MM-DD
   deliveryLocationId: string;
+  // 'pickup' = the customer collects from the vendor (no delivery fee, no location).
+  fulfillmentType?: FulfillmentType;
 }
 
 export interface OrderQuote {
@@ -96,6 +103,7 @@ export interface ServerQuoteItem {
 
 export interface ServerQuote {
   currency: string;
+  fulfillmentType?: FulfillmentType;
   foodSubtotalKobo: number;
   deliveryFeeKobo: number;
   serviceFeeKobo: number;
@@ -181,6 +189,10 @@ export interface Order {
   hasReview: boolean;
   specialInstructions?: string;
   roomNumber?: string | null;
+  // 'pickup' orders are collected from the vendor; absent on older payloads = delivery.
+  fulfillmentType?: FulfillmentType;
+  // Where to collect a pickup order (the vendor's instructions).
+  pickupInstructions?: string | null;
   // Delivery batch this order belongs to, when batched. Powers the batch chat.
   batchId?: string | null;
 }

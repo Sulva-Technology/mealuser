@@ -347,6 +347,7 @@ interface MealDirectContextType {
   removeFromCart: (menuItemId: string) => void;
   clearCart: () => void;
   setCartDateTimeLocation: (date: string, slotId: string, locationId: string) => void;
+  setCartFulfillmentType: (type: 'delivery' | 'pickup') => void;
   getCartQuote: () => OrderQuote;
   fetchOrderQuote: (promotionCode?: string, paymentMethod?: PaymentMethod) => Promise<ServerQuote | null>;
   validatePromo: (code: string) => Promise<{ valid: boolean; discountKobo: number; message?: string }>;
@@ -719,6 +720,7 @@ export function normalizeOrder(s: any, existing?: Order): Order {
     userId: s.customerId || existing?.userId || '',
     vendorId: s.vendorId || existing?.vendorId || '',
     campusId: s.campusId || existing?.campusId || '',
+    // Pickup orders have no delivery location (locationId is null on the API).
     locationId: s.locationId || existing?.locationId || '',
     slotId: s.deliverySlotId || existing?.slotId || '',
     deliveryDate: s.serviceDate || existing?.deliveryDate || '',
@@ -738,7 +740,9 @@ export function normalizeOrder(s: any, existing?: Order): Order {
     hasReview: existing?.hasReview || false,
     specialInstructions: s.specialInstructions ?? existing?.specialInstructions,
     roomNumber: s.roomNumber ?? existing?.roomNumber ?? null,
-    batchId: s.batchId ?? existing?.batchId ?? null
+    batchId: s.batchId ?? existing?.batchId ?? null,
+    fulfillmentType: s.fulfillmentType === 'pickup' ? 'pickup' : (s.fulfillmentType === 'delivery' ? 'delivery' : (existing?.fulfillmentType ?? 'delivery')),
+    pickupInstructions: s.pickupInstructions ?? existing?.pickupInstructions ?? null
   };
 }
 
@@ -797,7 +801,9 @@ export function mapVendor(raw: any): Vendor {
     preparationTimeMins: raw.preparationTimeMins ?? 0,
     soupOptions: Array.isArray(raw.soupOptions)
       ? raw.soupOptions.map((s: any) => ({ id: s.id, name: s.name }))
-      : []
+      : [],
+    pickupEnabled: raw.pickupEnabled === true,
+    pickupInstructions: raw.pickupInstructions ?? null
   };
 }
 
@@ -1644,6 +1650,13 @@ export const MealDirectProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     });
   };
 
+  // Switch between delivery and pickup. Pickup needs no location, room number or point
+  // surcharge, so the delivery-only selections are left as-is (restored if they switch back).
+  const setCartFulfillmentType = (type: 'delivery' | 'pickup') => {
+    if (!cart) return;
+    setCart({ ...cart, fulfillmentType: type });
+  };
+
   const getCartQuote = (): OrderQuote => {
     if (!cart) {
       return { subtotalKobo: 0, deliveryFeeKobo: 20000, totalKobo: 20000, itemCount: 0, isValid: false, errors: ['Cart is empty'] };
@@ -1667,7 +1680,8 @@ export const MealDirectProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       }
     });
 
-    const deliveryFeeKobo = 20000; // Flat ₦200
+    // Pickup orders pay no delivery fee; otherwise the flat ₦200 estimate (server quote is authoritative).
+    const deliveryFeeKobo = cart.fulfillmentType === 'pickup' ? 0 : 20000;
     const totalKobo = subtotalKobo + deliveryFeeKobo;
 
     return {
@@ -1706,12 +1720,19 @@ export const MealDirectProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       }))
     };
     if (promotionCode) payload.promotionCode = promotionCode.trim();
-    if (roomNumber?.trim()) payload.roomNumber = roomNumber.trim();
+    const isPickup = cart.fulfillmentType === 'pickup';
+    if (isPickup) {
+      // Pickup: no delivery location, room or point surcharge.
+      payload.fulfillmentType = 'pickup';
+      delete payload.locationId;
+    } else if (roomNumber?.trim()) {
+      payload.roomNumber = roomNumber.trim();
+    }
     // Only sent on order create (not quote). Signals the user accepted the
     // large-order surcharge when the total exceeds the ₦2,490 standard cap.
     if (acceptLargeOrderSurcharge) payload.acceptLargeOrderSurcharge = true;
     // v2 fee model: deliver-to-point surcharge opt-in.
-    if (opts?.pointDelivery) payload.pointDelivery = true;
+    if (opts?.pointDelivery && !isPickup) payload.pointDelivery = true;
     // v2 wallet: 'wallet' debits balance and returns an already-paid order;
     // 'paystack' (default) returns a pending-payment order + checkout link.
     if (opts?.paymentMethod) payload.paymentMethod = opts.paymentMethod;
@@ -1778,7 +1799,9 @@ export const MealDirectProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       orderStatus: initialStatus,
       vendorId: cart.vendorId,
       campusId: user.campusId || campuses[0]?.id || '',
-      locationId: cart.deliveryLocationId || '',
+      locationId: cart.fulfillmentType === 'pickup' ? null : (cart.deliveryLocationId || ''),
+      fulfillmentType: cart.fulfillmentType === 'pickup' ? 'pickup' : 'delivery',
+      pickupInstructions: vendors.find(v => v.id === cart.vendorId)?.pickupInstructions ?? null,
       deliverySlotId: cart.deliverySlotId || currentSlotId,
       serviceDate: cart.deliveryDate || currentDate,
       foodSubtotalKobo: quote.subtotalKobo,
@@ -2318,6 +2341,7 @@ export const MealDirectProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         removeFromCart,
         clearCart,
         setCartDateTimeLocation,
+        setCartFulfillmentType,
         getCartQuote,
         fetchOrderQuote,
         validatePromo,

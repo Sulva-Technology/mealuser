@@ -351,15 +351,17 @@ export const PaymentStatusView: React.FC<PaymentStatusProps> = ({ orderId }) => 
               {detailBlock({ showAmount: true })}
               {(location || slot) && (
                 <div className="text-[11px] text-muted-grey w-full text-left px-1">
-                  {location && <div>Delivery to <strong className="text-emerald-strong">{location.name}</strong></div>}
+                  {order?.fulfillmentType === 'pickup'
+                    ? <div>Pickup from the vendor</div>
+                    : location && <div>Delivery to <strong className="text-emerald-strong">{location.name}</strong></div>}
                   {slot && <div>Slot: <strong className="text-emerald-strong">{slot.label}</strong></div>}
                 </div>
               )}
               {handoffCode && (
                 <div className="w-full rounded-2xl border border-emerald-deep/15 bg-emerald-deep/5 p-4 text-left">
                   <p className="text-[11px] text-muted-grey leading-relaxed">
-                    Your <strong className="text-emerald-strong">delivery confirmation code</strong> is saved in
-                    your order details. Give it to the rider only after you receive your order.
+                    Your <strong className="text-emerald-strong">{order?.fulfillmentType === 'pickup' ? 'pickup code' : 'delivery confirmation code'}</strong> is saved in
+                    your order details. {order?.fulfillmentType === 'pickup' ? 'Show it to the vendor when you collect your order.' : 'Give it to the rider only after you receive your order.'}
                   </p>
                 </div>
               )}

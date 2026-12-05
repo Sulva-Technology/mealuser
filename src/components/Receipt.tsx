@@ -192,7 +192,7 @@ export const Receipt: React.FC<ReceiptProps> = ({ orderId }) => {
             )}
             <div className="flex items-center justify-between gap-2">
               <span className="text-muted-grey">Delivery to</span>
-              <span className="font-semibold text-ink-deep text-right max-w-[180px] truncate">{location?.name || '—'}</span>
+              <span className="font-semibold text-ink-deep text-right max-w-[180px] truncate">{order.fulfillmentType === 'pickup' ? 'Pickup' : (location?.name || '—')}</span>
             </div>
             {slot && (
               <div className="flex items-center justify-between gap-2">

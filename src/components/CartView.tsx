@@ -39,6 +39,7 @@ export const CartView: React.FC = () => {
     isOnline,
     savedLocationIds,
     setCurrentDateTimeLocation,
+    setCartFulfillmentType,
     locations: PRESET_LOCATIONS,
     deliverySlots: DELIVERY_SLOTS,
     menuItems: MENU_ITEMS,
@@ -79,6 +80,18 @@ export const CartView: React.FC = () => {
   const [promoMsg, setPromoMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [promoLoading, setPromoLoading] = useState(false);
 
+  // A saved pickup choice must not outlive the vendor offering pickup (vendor switched it
+  // off, or the cart moved to another vendor): fall back to delivery so the order payload
+  // never asks the backend for pickup the vendor doesn't offer. Skipped until the vendor is
+  // loaded so a reload doesn't wipe a valid choice.
+  const cartVendor = VENDORS.find(v => v.id === cart?.vendorId);
+  React.useEffect(() => {
+    if (cart?.fulfillmentType === 'pickup' && cartVendor && cartVendor.pickupEnabled !== true) {
+      setCartFulfillmentType('delivery');
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cart?.fulfillmentType, cartVendor?.id, cartVendor?.pickupEnabled]);
+
   // Pull the authoritative quote whenever the order shape changes. Same call the
   // old checkout page made — doing it here means availability + price are known
   // in the cart, before the user commits.
@@ -91,7 +104,7 @@ export const CartView: React.FC = () => {
       .finally(() => { if (!cancelled) setIsQuoteLoading(false); });
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cart?.vendorId, cart?.deliveryLocationId, cart?.deliverySlotId, cart?.deliveryDate, JSON.stringify(cart?.items), isOnline, appliedPromo, paymentMethod]);
+  }, [cart?.vendorId, cart?.fulfillmentType, cart?.deliveryLocationId, cart?.deliverySlotId, cart?.deliveryDate, JSON.stringify(cart?.items), isOnline, appliedPromo, paymentMethod]);
 
   if (!cart || cart.items.length === 0) {
     return (
@@ -120,7 +133,11 @@ export const CartView: React.FC = () => {
   const activeLocation = PRESET_LOCATIONS.find(l => l.id === cart.deliveryLocationId);
   const activeSlot = DELIVERY_SLOTS.find(s => s.id === cart.deliverySlotId);
   const activeVendor = VENDORS.find(v => v.id === cart.vendorId);
-  const roomNumberRequired = activeLocation?.type === 'Hostel';
+  // Pickup: the vendor must offer it. A stale pickup choice (vendor switched pickup off,
+  // or the cart moved to another vendor) quietly falls back to delivery.
+  const vendorOffersPickup = activeVendor?.pickupEnabled === true;
+  const isPickup = cart.fulfillmentType === 'pickup' && vendorOffersPickup;
+  const roomNumberRequired = !isPickup && activeLocation?.type === 'Hostel';
   const roomNumberMissing = roomNumberRequired && roomNumber.trim().length === 0;
 
   // Same-day ordering: today is selectable (uses the LOCAL calendar date, not the
@@ -195,7 +212,7 @@ export const CartView: React.FC = () => {
       setQuoteError('We could not confirm live pricing and availability. Check your connection and try again.');
       return;
     }
-    if (!cart.deliveryLocationId) {
+    if (!isPickup && !cart.deliveryLocationId) {
       setQuoteError('Please select a delivery location before proceeding.');
       return;
     }
@@ -232,7 +249,7 @@ export const CartView: React.FC = () => {
 
     // Single consolidated create-order → initialize-payment path (guarded against
     // double submission in the store), so one tap can never make two orders.
-    checkoutAndPay(undefined, appliedPromo || undefined, exceedsStandardCap && acceptLargeOrderSurcharge, roomNumberRequired ? roomNumber : undefined, { paymentMethod, pointDelivery })
+    checkoutAndPay(undefined, appliedPromo || undefined, exceedsStandardCap && acceptLargeOrderSurcharge, roomNumberRequired ? roomNumber : undefined, { paymentMethod, pointDelivery: pointDelivery && !isPickup })
       .then(async ({ order, authorizationUrl, accessCode }) => {
         // Wallet orders are already paid — no Paystack step. Go straight to the order.
         if (paymentMethod === 'wallet' || !authorizationUrl) {
@@ -419,10 +436,42 @@ export const CartView: React.FC = () => {
 
           {/* Micro dispatch terminal indicators */}
           <GlassPanel className="p-6">
-            <h3 className="font-display font-bold text-sm text-emerald-strong mb-4">Delivery details</h3>
+            <h3 className="font-display font-bold text-sm text-emerald-strong mb-4">{isPickup ? 'Pickup details' : 'Delivery details'}</h3>
+
+            {/* Delivery / pickup choice — only for vendors that offer pickup */}
+            {vendorOffersPickup && (
+              <div className="mb-4 grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-neutral-100" role="radiogroup" aria-label="How do you want your order?" id="fulfillment_toggle">
+                {([['delivery', 'Delivery'], ['pickup', 'Pickup']] as const).map(([type, label]) => {
+                  const selected = (type === 'pickup') === isPickup;
+                  return (
+                    <button
+                      key={type}
+                      type="button"
+                      role="radio"
+                      aria-checked={selected}
+                      onClick={() => setCartFulfillmentType(type)}
+                      className={`py-2 rounded-xl text-xs font-bold transition cursor-pointer ${selected ? 'bg-emerald-deep text-white shadow' : 'text-ink-deep hover:bg-white'}`}
+                      id={`fulfillment_${type}`}
+                    >
+                      {label}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            {isPickup && (
+              <div className="mb-3 rounded-xl bg-emerald-deep/5 border border-emerald-deep/10 p-3 text-xs" id="pickup_info">
+                <p className="font-bold text-emerald-strong">You collect it from {activeVendor?.name ?? 'the vendor'}. No delivery fee.</p>
+                {activeVendor?.pickupInstructions && (
+                  <p className="mt-1 text-muted-grey leading-relaxed">{activeVendor.pickupInstructions}</p>
+                )}
+                <p className="mt-1 text-muted-grey leading-relaxed">After you pay you get a 4-digit code. Show it to the vendor to collect your order.</p>
+              </div>
+            )}
 
             {/* Saved Delivery Locations Shortcuts */}
-            {savedLocationIds.length > 0 && (
+            {!isPickup && savedLocationIds.length > 0 && (
               <div className="mb-4 bg-emerald-deep/5 p-3 rounded-2xl border border-emerald-deep/10">
                 <span className="text-[10px] font-bold text-emerald-strong uppercase tracking-wider block mb-2">⚡ Pinned Delivery Locations:</span>
                 <div className="flex flex-wrap gap-1.5">
@@ -454,6 +503,7 @@ export const CartView: React.FC = () => {
             )}
 
             <div className="space-y-3.5 text-xs">
+              {!isPickup && (
               <div className="flex flex-col gap-1.5 p-3 rounded-xl bg-neutral-50/50 border border-neutral-100">
                 <div className="flex items-center justify-between">
                   <span className="text-muted-grey font-semibold">Delivery location:</span>
@@ -496,10 +546,11 @@ export const CartView: React.FC = () => {
                   </div>
                 )}
               </div>
+              )}
 
               <div className={`flex flex-col gap-1.5 p-3 rounded-xl border ${hasUnavailable ? 'bg-red-50/60 border-red-200' : 'bg-neutral-50/50 border-neutral-100'}`}>
                 <div className="flex items-center justify-between">
-                  <span className="text-muted-grey font-semibold">Delivery slot:</span>
+                  <span className="text-muted-grey font-semibold">{isPickup ? 'Pickup slot:' : 'Delivery slot:'}</span>
                   <span className="font-bold text-emerald-strong flex items-center gap-1">
                     <Clock className="w-3.5 h-3.5 text-emerald-deep" />
                     {activeSlot ? activeSlot.label : 'Select Slot'}
@@ -580,8 +631,8 @@ export const CartView: React.FC = () => {
               </div>
 
               <div className="flex justify-between">
-                <span>Flat Delivery fee:</span>
-                <Currency kobo={displayDeliveryKobo} className="text-white font-bold" />
+                <span>{isPickup ? 'Delivery fee (pickup):' : 'Flat Delivery fee:'}</span>
+                {isPickup ? <span className="text-white font-bold">Free</span> : <Currency kobo={displayDeliveryKobo} className="text-white font-bold" />}
               </div>
 
               {serverQuote && serverQuote.serviceFeeKobo > 0 && (
@@ -682,7 +733,7 @@ export const CartView: React.FC = () => {
             )}
 
             {/* v2 fee model: deliver-to-point surcharge opt-in */}
-            <label className="mb-3 flex items-center gap-2.5 cursor-pointer select-none rounded-xl bg-white/5 border border-white/10 p-3">
+            {!isPickup && <label className="mb-3 flex items-center gap-2.5 cursor-pointer select-none rounded-xl bg-white/5 border border-white/10 p-3">
               <input
                 type="checkbox"
                 checked={pointDelivery}
@@ -694,7 +745,7 @@ export const CartView: React.FC = () => {
                 Deliver to my exact spot (hostel room / classroom)
                 <span className="block text-[9px] font-normal text-white/50">Adds a small point-delivery surcharge.</span>
               </span>
-            </label>
+            </label>}
 
             {/* v2 wallet: payment method */}
             <div className="mb-3">
@@ -802,7 +853,7 @@ export const CartView: React.FC = () => {
                 <span className="font-bold text-emerald-strong">{quote.itemCount} unit{quote.itemCount === 1 ? '' : 's'}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-muted-grey font-semibold">Delivery slot:</span>
+                <span className="text-muted-grey font-semibold">{isPickup ? 'Pickup slot:' : 'Delivery slot:'}</span>
                 <span className="font-bold text-emerald-strong text-right">{activeSlot ? activeSlot.label : '—'}</span>
               </div>
               <div className="flex justify-between">
@@ -810,8 +861,8 @@ export const CartView: React.FC = () => {
                 <span className="font-bold text-emerald-strong">{cart.deliveryDate}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-muted-grey font-semibold">Location:</span>
-                <span className="font-bold text-emerald-strong text-right max-w-[160px] truncate">{activeLocation ? activeLocation.name : '—'}</span>
+                <span className="text-muted-grey font-semibold">{isPickup ? 'Fulfilment:' : 'Location:'}</span>
+                <span className="font-bold text-emerald-strong text-right max-w-[160px] truncate">{isPickup ? 'Pickup' : (activeLocation ? activeLocation.name : '—')}</span>
               </div>
               {roomNumberRequired && (
                 <div className="flex justify-between">

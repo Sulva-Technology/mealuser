@@ -150,6 +150,7 @@ export const OrderDetailView: React.FC<OrderDetailProps> = ({ orderId }) => {
 
   const activeVendor = VENDORS.find(v => v.id === order.vendorId);
   const activeLocation = PRESET_LOCATIONS.find(l => l.id === order.locationId);
+  const isPickupOrder = order.fulfillmentType === 'pickup';
   const activeSlot = DELIVERY_SLOTS.find(s => s.id === order.slotId);
 
   // Check related support tickets
@@ -471,20 +472,25 @@ export const OrderDetailView: React.FC<OrderDetailProps> = ({ orderId }) => {
         <LiveTrackerPip order={order} />
       </section>
 
-      {/* Delivery confirmation code. Read aloud only when the rider hands over the order. */}
+      {/* Delivery/pickup confirmation code. Read aloud only when the rider (or vendor, for pickup) hands over the order. */}
       {!['PENDING_PAYMENT', 'CANCELLED', 'REFUNDED', 'EXPIRED', 'CONFIRMED'].includes(order.status) && order.deliveryCode && (
         <section className="mb-6 animate-fade-in" id="delivery_code_box">
           <div className="rounded-2xl p-6 bg-emerald-deep text-white shadow-lg shadow-emerald-deep/20 border border-emerald-strong text-center">
             <div className="flex items-center justify-center gap-1.5 mb-2">
               <KeyRound className="w-4 h-4 text-mango-warm" />
-              <h4 className="text-[11px] font-bold uppercase tracking-wide text-mango-warm">Delivery confirmation code</h4>
+              <h4 className="text-[11px] font-bold uppercase tracking-wide text-mango-warm">{isPickupOrder ? 'Pickup code' : 'Delivery confirmation code'}</h4>
             </div>
             <p className="text-[11px] text-white/80 leading-relaxed max-w-xs mx-auto">
-              Keep this code. Give it to the rider only after you receive your order:
+              {isPickupOrder
+                ? 'Show this code to the vendor when you collect your order:'
+                : 'Keep this code. Give it to the rider only after you receive your order:'}
             </p>
             <div className="mt-3 font-mono font-black text-5xl sm:text-6xl tracking-[0.25em] select-all tabular-nums">
               {order.deliveryCode}
             </div>
+            {isPickupOrder && order.pickupInstructions && (
+              <p className="mt-3 text-[11px] text-white/80 leading-relaxed max-w-xs mx-auto">Collect from: {order.pickupInstructions}</p>
+            )}
           </div>
         </section>
       )}
@@ -798,13 +804,21 @@ export const OrderDetailView: React.FC<OrderDetailProps> = ({ orderId }) => {
           </GlassPanel>
 
           <GlassPanel className="p-5 text-xs bg-neutral-50/50 border border-emerald-deep/10 space-y-3">
-            <h4 className="font-display font-medium text-xs text-ink-deep border-b border-neutral-200/60 pb-2.5">Delivery details</h4>
+            <h4 className="font-display font-medium text-xs text-ink-deep border-b border-neutral-200/60 pb-2.5">{isPickupOrder ? 'Pickup details' : 'Delivery details'}</h4>
 
+            {isPickupOrder ? (
+              <div>
+                <span className="text-[9px] text-[#617069] uppercase font-semibold">Fulfilment</span>
+                <p className="font-bold text-emerald-strong mt-0.5">Pickup from the vendor</p>
+                {order.pickupInstructions && <span className="text-[10px] text-[#617069] font-medium block mt-0.5">{order.pickupInstructions}</span>}
+              </div>
+            ) : (
             <div>
               <span className="text-[9px] text-[#617069] uppercase font-semibold">Delivery location</span>
               <p className="font-bold text-emerald-strong truncate mt-0.5">{activeLocation?.name}</p>
               <span className="text-[10px] text-[#617069] font-medium block mt-0.5">Zone: {activeLocation?.zone}</span>
             </div>
+            )}
 
             <div>
               <span className="text-[9px] text-[#617069] uppercase font-semibold">Delivery slot</span>
