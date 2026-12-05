@@ -18,6 +18,7 @@ import { ResetPasswordView } from "./components/ResetPasswordView";
 import { MealDirectProvider, useMealDirect } from "./store";
 
 const CartView = React.lazy(() => import("./components/CartView").then(module => ({ default: module.CartView })));
+const WhatsAppView = React.lazy(() => import("./components/WhatsAppView").then(module => ({ default: module.WhatsAppView })));
 const NotificationsView = React.lazy(() => import("./components/NotificationsView").then(module => ({ default: module.NotificationsView })));
 const OfflineView = React.lazy(() => import("./components/OfflineView").then(module => ({ default: module.OfflineView })));
 const OnboardingView = React.lazy(() => import("./components/OnboardingView").then(module => ({ default: module.OnboardingView })));
@@ -76,6 +77,8 @@ const RouteDispatcher: React.FC = () => {
 				return <ProfileView />;
 			case "/wallet":
 				return <WalletView />;
+			case "/whatsapp":
+				return <WhatsAppView />;
 			case "/offline":
 				return <OfflineView />;
 			default:

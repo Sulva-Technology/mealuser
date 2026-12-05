@@ -445,6 +445,43 @@ describe('BFF auth and CSRF behavior', () => {
     });
   });
 
+  it('proxies the WhatsApp link endpoints, gating link/unlink behind CSRF', async () => {
+    const seen: Array<{ url: string; method: string; auth?: string }> = [];
+    const app = createApp({
+      backendUrl: 'https://backend.test',
+      isProd: false,
+      fetchImpl: async (input, init) => {
+        const headers = new Headers(init?.headers);
+        seen.push({
+          url: String(input),
+          method: String(init?.method),
+          auth: headers.get('authorization') || undefined
+        });
+        return jsonResponse({ data: { linked: true, maskedNumber: '••••5678' } });
+      }
+    });
+    const cookies = ['md_access_token=access-1', 'md_csrf=csrf-1'];
+
+    await request(app).get('/api/v1/whatsapp/link').set('Cookie', cookies).expect(200);
+
+    // Linking and unlinking change who can order as this customer: CSRF is mandatory.
+    await request(app).post('/api/v1/whatsapp/link').set('Cookie', cookies).send({ code: 'ABCD2345' }).expect(403);
+    await request(app).delete('/api/v1/whatsapp/link').set('Cookie', cookies).expect(403);
+
+    await request(app)
+      .post('/api/v1/whatsapp/link')
+      .set('Cookie', cookies)
+      .set('X-MealDirect-CSRF', 'csrf-1')
+      .send({ code: 'ABCD2345' })
+      .expect(200);
+
+    expect(seen.map((call) => `${call.method} ${call.url}`)).toEqual([
+      'GET https://backend.test/v1/whatsapp/link',
+      'POST https://backend.test/v1/whatsapp/link'
+    ]);
+    expect(seen.every((call) => call.auth === 'Bearer access-1')).toBe(true);
+  });
+
   it('refreshes an expired access cookie once and retries the proxied request', async () => {
     let meAttempts = 0;
     const app = createApp({

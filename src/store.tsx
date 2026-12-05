@@ -22,8 +22,10 @@ import {
   MyReferral,
   PaymentMethod,
   Wallet,
-  WalletLedgerEntry
+  WalletLedgerEntry,
+  WhatsAppLinkStatus
 } from './types';
+import { normalizeWhatsAppCode } from './utils/whatsapp';
 
 // Options for order creation / checkout (v2 wallet + fee model).
 export interface OrderOptions {
@@ -360,6 +362,9 @@ interface MealDirectContextType {
   getWallet: () => Promise<Wallet | null>;
   getWalletLedger: () => Promise<WalletLedgerEntry[]>;
   requestDedicatedAccount: () => Promise<Wallet | null>;
+  getWhatsAppLink: () => Promise<WhatsAppLinkStatus | null>;
+  linkWhatsApp: (code: string) => Promise<WhatsAppLinkStatus>;
+  unlinkWhatsApp: () => Promise<void>;
   startWalletTopup: (amountKobo: number) => Promise<{ authorizationUrl: string; accessCode?: string; reference: string }>;
   quoteWalletTopup: (amountKobo: number) => Promise<{ amountKobo: number; feeKobo: number; chargeKobo: number } | null>;
   registerDeviceToken: (options?: { silent?: boolean }) => Promise<boolean>;
@@ -1857,6 +1862,28 @@ export const MealDirectProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     return getWallet();
   };
 
+  // --- WhatsApp ordering ---
+  // Link status for this account. Null on error so the screen can show a retry state.
+  const getWhatsAppLink = async (): Promise<WhatsAppLinkStatus | null> => {
+    try {
+      return (await apiRequest('/whatsapp/link', 'GET')) as WhatsAppLinkStatus;
+    } catch (e) {
+      console.warn('getWhatsAppLink failed:', e);
+      return null;
+    }
+  };
+
+  // Links the number that received the code. Throws the backend's message on a bad/expired code.
+  const linkWhatsApp = async (code: string): Promise<WhatsAppLinkStatus> => {
+    return (await apiRequest('/whatsapp/link', 'POST', {
+      code: normalizeWhatsAppCode(code)
+    })) as WhatsAppLinkStatus;
+  };
+
+  const unlinkWhatsApp = async (): Promise<void> => {
+    await apiRequest('/whatsapp/link', 'DELETE');
+  };
+
   // Fee breakdown for a top-up: the customer pays Paystack's fee on top so the
   // wallet receives the full amount. Non-fatal — null hides the breakdown.
   const quoteWalletTopup = async (
@@ -2303,6 +2330,9 @@ export const MealDirectProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         getWallet,
         getWalletLedger,
         requestDedicatedAccount,
+        getWhatsAppLink,
+        linkWhatsApp,
+        unlinkWhatsApp,
         startWalletTopup,
         quoteWalletTopup,
         registerDeviceToken,

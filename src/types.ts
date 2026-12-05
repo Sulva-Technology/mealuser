@@ -317,3 +317,11 @@ export interface WalletLedgerEntry {
   reason: string | null;
   createdAt: string;
 }
+
+/** Whether the customer's WhatsApp number is linked for ordering. */
+export interface WhatsAppLinkStatus {
+  linked: boolean;
+  /** Last four digits only, e.g. "••••5678". Present when linked. */
+  maskedNumber?: string;
+  linkedAt?: string;
+}
