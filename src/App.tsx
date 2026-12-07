@@ -16,6 +16,13 @@ import { PushToaster } from "./components/PushToaster";
 import { Receipt } from "./components/Receipt";
 import { ResetPasswordView } from "./components/ResetPasswordView";
 import { MealDirectProvider, useMealDirect } from "./store";
+import {
+	WHATSAPP_LINK_ERROR_KEY,
+	clearPendingWhatsAppCode,
+	extractWhatsAppCodeFromHash,
+	readPendingWhatsAppCode,
+	rememberPendingWhatsAppCode,
+} from "./utils/whatsapp";
 
 const CartView = React.lazy(() => import("./components/CartView").then(module => ({ default: module.CartView })));
 const WhatsAppView = React.lazy(() => import("./components/WhatsAppView").then(module => ({ default: module.WhatsAppView })));
@@ -119,6 +126,41 @@ const RouteDispatcher: React.FC = () => {
 	);
 };
 
+// The WhatsApp bot's welcome link carries the link code (#/whatsapp?code=...). Remember it
+// straight away (sign-up and onboarding replace the URL), then link the number as soon as the
+// customer is signed in and onboarded.
+const WhatsAppLinkCapture: React.FC = () => {
+	const { user, linkWhatsApp, navigateTo } = useMealDirect();
+	const linking = React.useRef(false);
+
+	React.useEffect(() => {
+		const code = extractWhatsAppCodeFromHash(window.location.hash);
+		if (code) rememberPendingWhatsAppCode(window.localStorage, code);
+	}, []);
+
+	React.useEffect(() => {
+		if (!user || !user.isOnboarded || linking.current) return;
+		const code = readPendingWhatsAppCode(window.localStorage);
+		if (!code) return;
+		linking.current = true;
+		clearPendingWhatsAppCode(window.localStorage);
+		linkWhatsApp(code)
+			.catch((e: any) => {
+				window.sessionStorage.setItem(
+					WHATSAPP_LINK_ERROR_KEY,
+					e?.message || "That link has expired. Message MealDirect on WhatsApp for a new one.",
+				);
+			})
+			.finally(() => {
+				linking.current = false;
+				navigateTo("/whatsapp");
+				window.dispatchEvent(new Event("md:whatsapp-link-attempted"));
+			});
+	}, [user, linkWhatsApp, navigateTo]);
+
+	return null;
+};
+
 // A chat push opens /?chat=<batchId>. Show that batch's chat once the customer is signed in.
 const DeepLinkChat: React.FC = () => {
 	const { user } = useMealDirect();
@@ -166,6 +208,7 @@ export default function App() {
 		<MealDirectProvider>
 			<RouteDispatcher />
 			<DeepLinkChat />
+			<WhatsAppLinkCapture />
 			<PushToaster />
 		</MealDirectProvider>
 	);

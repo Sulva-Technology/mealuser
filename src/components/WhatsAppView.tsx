@@ -4,7 +4,11 @@ import { useMealDirect } from '../store';
 import { AppShell, GlassPanel } from './CommonUI';
 import { LoadingSkeleton } from './LoadingSkeleton';
 import type { WhatsAppLinkStatus } from '../types';
-import { formatWhatsAppCodeInput, isCompleteWhatsAppCode } from '../utils/whatsapp';
+import {
+  WHATSAPP_LINK_ERROR_KEY,
+  formatWhatsAppCodeInput,
+  isCompleteWhatsAppCode
+} from '../utils/whatsapp';
 
 export const WhatsAppView: React.FC = () => {
   const { getWhatsAppLink, linkWhatsApp, unlinkWhatsApp, navigateTo } = useMealDirect();
@@ -26,6 +30,24 @@ export const WhatsAppView: React.FC = () => {
     setLoadFailed(result === null);
     setLoading(false);
   }, [getWhatsAppLink]);
+
+  // An automatic link (from the chat's sign-up link) may finish while this screen is open.
+  useEffect(() => {
+    const showAutoLinkResult = () => {
+      const message = window.sessionStorage.getItem(WHATSAPP_LINK_ERROR_KEY);
+      if (message) {
+        window.sessionStorage.removeItem(WHATSAPP_LINK_ERROR_KEY);
+        setError(message);
+      }
+    };
+    const onAttempt = () => {
+      showAutoLinkResult();
+      void load();
+    };
+    showAutoLinkResult();
+    window.addEventListener('md:whatsapp-link-attempted', onAttempt);
+    return () => window.removeEventListener('md:whatsapp-link-attempted', onAttempt);
+  }, [load]);
 
   useEffect(() => {
     load();
@@ -163,9 +185,9 @@ export const WhatsAppView: React.FC = () => {
                 <GlassPanel className="p-6">
                   <h3 className="font-display font-bold text-sm text-emerald-strong mb-3">How to link</h3>
                   <ol className="text-xs text-muted-grey space-y-2 list-decimal pl-4 leading-relaxed">
-                    <li>Open WhatsApp and send “hi” to MealDirect.</li>
+                    <li>Open WhatsApp and send “hi” to MealDirect. Its reply has a link that links you automatically, or a code.</li>
                     <li>The bot replies with a code like <span className="font-bold text-emerald-strong">ABCD-2345</span>.</li>
-                    <li>Enter that code below. It works for 10 minutes.</li>
+                    <li>Enter that code below. It works for 30 minutes.</li>
                   </ol>
                 </GlassPanel>
 

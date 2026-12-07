@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
+  PENDING_WHATSAPP_CODE_KEY,
+  PENDING_WHATSAPP_CODE_MAX_AGE_MS,
+  clearPendingWhatsAppCode,
+  extractWhatsAppCodeFromHash,
+  readPendingWhatsAppCode,
+  rememberPendingWhatsAppCode,
   formatWhatsAppCodeInput,
   isCompleteWhatsAppCode,
   normalizeWhatsAppCode
@@ -33,5 +39,46 @@ describe('WhatsApp link code helpers', () => {
     expect(isCompleteWhatsAppCode('ABCD-2345')).toBe(true);
     expect(isCompleteWhatsAppCode('abcd2345')).toBe(true);
     expect(isCompleteWhatsAppCode('')).toBe(false);
+  });
+});
+
+describe('WhatsApp link code carried in the URL', () => {
+  const memory = () => {
+    const map = new Map<string, string>();
+    return {
+      getItem: (k: string) => map.get(k) ?? null,
+      setItem: (k: string, v: string) => void map.set(k, v),
+      removeItem: (k: string) => void map.delete(k)
+    };
+  };
+
+  it('reads the code from the whatsapp route only', () => {
+    expect(extractWhatsAppCodeFromHash('#/whatsapp?code=ABCD2345')).toBe('ABCD2345');
+    expect(extractWhatsAppCodeFromHash('#/whatsapp?code=abcd-2345')).toBe('ABCD2345');
+    expect(extractWhatsAppCodeFromHash('#/profile?code=ABCD2345')).toBeUndefined();
+    expect(extractWhatsAppCodeFromHash('#/whatsapp')).toBeUndefined();
+    expect(extractWhatsAppCodeFromHash('#/whatsapp?code=short')).toBeUndefined();
+  });
+
+  it('remembers a code and gives it back while fresh', () => {
+    const storage = memory();
+    rememberPendingWhatsAppCode(storage, 'abcd-2345', 1_000);
+    expect(readPendingWhatsAppCode(storage, 2_000)).toBe('ABCD2345');
+  });
+
+  it('drops a code that is too old', () => {
+    const storage = memory();
+    rememberPendingWhatsAppCode(storage, 'ABCD2345', 0);
+    expect(readPendingWhatsAppCode(storage, PENDING_WHATSAPP_CODE_MAX_AGE_MS + 1)).toBeUndefined();
+    expect(storage.getItem(PENDING_WHATSAPP_CODE_KEY)).toBeNull();
+  });
+
+  it('drops corrupt entries and clears on request', () => {
+    const storage = memory();
+    storage.setItem(PENDING_WHATSAPP_CODE_KEY, '{not json');
+    expect(readPendingWhatsAppCode(storage)).toBeUndefined();
+    rememberPendingWhatsAppCode(storage, 'ABCD2345');
+    clearPendingWhatsAppCode(storage);
+    expect(readPendingWhatsAppCode(storage)).toBeUndefined();
   });
 });
