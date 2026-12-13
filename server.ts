@@ -210,7 +210,9 @@ export function createApp(options: CreateAppOptions = {}) {
   app.set('trust proxy', 1);
   applySecurity(app, backendUrl, isProd);
   app.use(compression());
-  app.use(morgan(isProd ? 'combined' : 'dev'));
+  // Cloudflare Workers logs requests itself, and morgan's compiled log format
+  // is not allowed to run there.
+  if (!process.env.CF_WORKER) app.use(morgan(isProd ? 'combined' : 'dev'));
 
   app.get('/healthz', (_req, res) => {
     res.json({ status: 'ok', uptime: process.uptime() });
@@ -524,8 +526,11 @@ export async function startServer() {
   });
 }
 
-// Local dev/Node-host only. On Vercel (serverless) the app is exported via
+// Local dev/Node-host only. On Vercel (serverless) and Cloudflare Workers
+// (worker.ts, CF_WORKER is set) the app is exported via its own entry
+// instead, and this is skipped.
+// On Vercel the app is exported via
 // api/[...slug].ts and must NOT call app.listen.
-if (process.env.NODE_ENV !== 'test' && !process.env.VERCEL) {
+if (process.env.NODE_ENV !== 'test' && !process.env.VERCEL && !process.env.CF_WORKER) {
   startServer();
 }
