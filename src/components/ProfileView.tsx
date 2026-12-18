@@ -3,6 +3,7 @@ import {
 	Activity,
 	Award,
 	Bookmark,
+	Bot,
 	Camera,
 	Check,
 	Copy,
@@ -626,6 +627,24 @@ export const ProfileView: React.FC = () => {
 					<div className="flex-1 min-w-0">
 						<h3 className="font-display font-bold text-sm text-emerald-strong">Order on WhatsApp</h3>
 						<p className="text-[11px] text-muted-grey">Link your number to order, pay, and track by chat.</p>
+					</div>
+					<span className="text-muted-grey text-lg" aria-hidden>›</span>
+				</button>
+			</GlassPanel>
+
+			{/* AI assistant ordering (ChatGPT, Claude, ... over MCP) */}
+			<GlassPanel className="p-0 mb-6 animate-fade-in overflow-hidden">
+				<button
+					onClick={() => navigateTo('/ai-assistants')}
+					className="w-full flex items-center gap-3 p-5 text-left cursor-pointer hover:bg-emerald-deep/[0.03] transition-colors"
+					id="profile_ai_assistants"
+				>
+					<div className="w-10 h-10 rounded-xl bg-emerald-deep/10 text-emerald-deep flex items-center justify-center shrink-0">
+						<Bot className="w-5 h-5" />
+					</div>
+					<div className="flex-1 min-w-0">
+						<h3 className="font-display font-bold text-sm text-emerald-strong">Order with ChatGPT or Claude</h3>
+						<p className="text-[11px] text-muted-grey">Connect the AI you already chat with and order in plain words.</p>
 					</div>
 					<span className="text-muted-grey text-lg" aria-hidden>›</span>
 				</button>

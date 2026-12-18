@@ -23,8 +23,16 @@ import {
 	readPendingWhatsAppCode,
 	rememberPendingWhatsAppCode,
 } from "./utils/whatsapp";
+import {
+	clearPendingAuthorization,
+	extractAuthorizationId,
+	readPendingAuthorization,
+	rememberPendingAuthorization,
+} from "./utils/aiConnect";
 
 const CartView = React.lazy(() => import("./components/CartView").then(module => ({ default: module.CartView })));
+const AiAssistantsView = React.lazy(() => import("./components/AiAssistantsView").then(module => ({ default: module.AiAssistantsView })));
+const OAuthConsentView = React.lazy(() => import("./components/OAuthConsentView").then(module => ({ default: module.OAuthConsentView })));
 const WhatsAppView = React.lazy(() => import("./components/WhatsAppView").then(module => ({ default: module.WhatsAppView })));
 const NotificationsView = React.lazy(() => import("./components/NotificationsView").then(module => ({ default: module.NotificationsView })));
 const OfflineView = React.lazy(() => import("./components/OfflineView").then(module => ({ default: module.OfflineView })));
@@ -41,8 +49,21 @@ const RouteFallback = () => (
 );
 
 const RouteDispatcher: React.FC = () => {
-	const { router, user, passwordRecovery } = useMealDirect();
+	const { router, user, passwordRecovery, navigateTo } = useMealDirect();
 	const { path, params } = router;
+	const [pendingAuthorization, setPendingAuthorization] = React.useState<string | undefined>(() => {
+		const fromUrl = extractAuthorizationId(window.location.pathname, window.location.search);
+		if (fromUrl) rememberPendingAuthorization(window.sessionStorage, fromUrl);
+		return fromUrl ?? readPendingAuthorization(window.sessionStorage);
+	});
+	const finishAuthorization = React.useCallback(() => {
+		clearPendingAuthorization(window.sessionStorage);
+		setPendingAuthorization(undefined);
+		if (window.location.pathname !== "/") {
+			window.history.replaceState(null, "", "/#/home");
+			navigateTo("/home");
+		}
+	}, [navigateTo]);
 
 	const renderRoute = () => {
 		// Password-reset landing (opened via the emailed Supabase link): show the
@@ -60,6 +81,17 @@ const RouteDispatcher: React.FC = () => {
 		// Onboard check guard: redirect onboard pending students to onboarding
 		if (user && !user.isOnboarded && path !== "/onboarding") {
 			return <OnboardingView />;
+		}
+
+		// An AI app (ChatGPT, Claude, ...) is asking to connect: show the consent screen once the
+		// customer is signed in and onboarded (ordering needs a campus).
+		if (pendingAuthorization && user.isOnboarded) {
+			return (
+				<OAuthConsentView
+					authorizationId={pendingAuthorization}
+					onDone={finishAuthorization}
+				/>
+			);
 		}
 
 		// Hash SPA routing map
@@ -86,6 +118,8 @@ const RouteDispatcher: React.FC = () => {
 				return <WalletView />;
 			case "/whatsapp":
 				return <WhatsAppView />;
+			case "/ai-assistants":
+				return <AiAssistantsView />;
 			case "/offline":
 				return <OfflineView />;
 			default:
